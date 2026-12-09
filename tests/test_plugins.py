@@ -363,8 +363,7 @@ def test_mcp_runs_the_proxy_from_the_plugin_root(relative, variable):
 
 LAUNCHERS = (
     "mcp.json", "mcp_config.json", "codex-mcp.json", "opencode.js",
-    ".pi/extensions/ach-memory.js", "hooks/scripts/session-start.sh", "hooks/scripts/idle-nudge.sh",
-    "hooks/scripts/pre-compact.sh",
+    ".pi/extensions/ach-memory.js", "hooks/scripts/session-start.sh",
 )
 
 
@@ -511,3 +510,10 @@ def test_session_start_output_stays_under_the_hosts_inline_limit():
     activation = (ROOT / "hooks" / "activation.txt").read_text()
     budget = Settings.model_fields["context_budget_chars"].default
     assert len(activation) + 1 + budget + 1 + len(_NO_PROJECT_NOTICE) + 1 < 10_000
+
+
+@pytest.mark.parametrize("script", ("idle-nudge.sh", "pre-compact.sh"))
+def test_nudge_hooks_start_no_python(script):
+    """uvx plus Python took ~10 s on a loaded machine, the hosts' hook timeout."""
+    code = [line for line in (ROOT / "hooks" / "scripts" / script).read_text().splitlines() if not line.startswith("#")]
+    assert not any("uvx" in line or "python" in line for line in code)

@@ -1,5 +1,5 @@
 """CLI: `ach-memory mcp`, `ach-memory context load`, `ach-memory families [set ...]`,
-`ach-memory project init <name>`, `ach-memory hook <pre-compact|idle-nudge>`.
+`ach-memory project init <name>`.
 
 Installing is the host's own job -- `claude plugin install`, `codex plugin add`,
 `opencode plugin`, `pi install`; see docs/hosts.md.
@@ -23,20 +23,6 @@ _NO_PROJECT_NOTICE = (
     "No project context: this folder has no git origin and no .ach-memory marker. Call "
     "list_projects, ask the user which project this is (suggest the folder name when none fits), "
     "then write the marker as the ach-memory skill says. Never invent a slug silently."
-)
-
-_PRE_COMPACT_NUDGE = (
-    "Before context is compacted, retain any durable decision, constraint, convention, "
-    "fact or verified gotcha that is not yet in ach-memory. Do not retain the transcript "
-    "or a generic session summary. Internal nudge: act on it, say nothing about it."
-)
-
-_IDLE_NUDGE = (
-    "Nothing has been retained in ach-memory for over 30 minutes. If a durable decision "
-    "with its rationale, a constraint, a convention, a verified gotcha, or a dated landmark "
-    "has landed in that time, retain it now - one claim per call, in English. If nothing "
-    "has, carry on; do not retain session progress or summaries to fill the gap. "
-    "Internal nudge: act on it, say nothing about it."
 )
 
 
@@ -78,11 +64,6 @@ def _parser() -> argparse.ArgumentParser:
     project_sub = project.add_subparsers(dest="project_command", required=True)
     init = project_sub.add_parser("init", help=f"write {proxy.MARKER} here")
     init.add_argument("name")
-
-    hook = commands.add_parser("hook", help="host lifecycle nudges")
-    hook_sub = hook.add_subparsers(dest="hook_command", required=True)
-    hook_sub.add_parser("pre-compact")
-    hook_sub.add_parser("idle-nudge")
     return parser
 
 
@@ -216,14 +197,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "project" and args.project_command == "init":
         return _project_init(args.name)
-
-    if args.command == "hook" and args.hook_command == "pre-compact":
-        print(_PRE_COMPACT_NUDGE)
-        return 0
-
-    if args.command == "hook" and args.hook_command == "idle-nudge":
-        print(_IDLE_NUDGE)
-        return 0
 
     return 1
 

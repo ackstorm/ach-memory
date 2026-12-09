@@ -25,12 +25,6 @@ def test_parser_context_load_project_defaults_to_none():
     assert args.project is None
 
 
-def test_parser_hook_pre_compact():
-    args = cli._parser().parse_args(["hook", "pre-compact"])
-    assert args.command == "hook"
-    assert args.hook_command == "pre-compact"
-
-
 def test_main_with_no_command_exits_nonzero(capsys):
     assert cli.main([]) != 0
 
@@ -57,19 +51,6 @@ def test_main_mcp_runs_the_proxy_with_the_resolved_url(monkeypatch):
     monkeypatch.setattr(cli.proxy, "serve", fake_serve)
     assert cli.main(["mcp", "--url", "http://x/mcp"]) == 0
     assert seen == {"url": "http://x/mcp"}
-
-
-def test_main_hook_pre_compact_prints_the_nudge(capsys):
-    assert cli.main(["hook", "pre-compact"]) == 0
-    out = capsys.readouterr().out
-    assert "retain any durable decision" in out
-
-
-def test_main_hook_idle_nudge_prints_the_clock(capsys):
-    assert cli.main(["hook", "idle-nudge"]) == 0
-    out = capsys.readouterr().out
-    assert "for over 30 minutes" in out
-    assert '"' not in out and "\\" not in out
 
 
 def test_main_context_load_prints_the_text(monkeypatch, capsys):
