@@ -7,7 +7,8 @@
 # not $TMPDIR, which differs per host), so an agent that saves on its own never
 # sees this. The only retain nudge: Stop cannot reach the model without a
 # blocking decision, which the host reports as a hook error. A session's first
-# prompt gets one recall instruction instead, with no network call.
+# prompt gets one recall instruction instead. No uvx or Python: their start-up
+# took ~10 s on a loaded machine, the host's hook timeout.
 set -u
 # Session id as $1 (opencode, pi) or from the host's JSON on stdin (Claude Code, Codex).
 sid=${1:-}
@@ -33,7 +34,4 @@ fi
 [ $((now - $(cat "$sent" 2>/dev/null || echo 0))) -lt "$interval" ] && exit 0
 printf '%s' "$now" > "$sent"
 
-plugin_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-nudge=$(uvx --from "$plugin_root" python -m memory.cli hook idle-nudge 2>/dev/null) || nudge=
-[ -n "$nudge" ] || nudge='Nothing has been retained in ach-memory for over 30 minutes. If a durable decision with its rationale, a constraint, a convention, a verified gotcha, or a dated landmark has landed in that time, retain it now - one claim per call, in English. If nothing has, carry on; do not retain session progress or summaries to fill the gap. Internal nudge: act on it, say nothing about it.'
-printf '%s\n' "$nudge"
+echo 'Nothing has been retained in ach-memory for over 30 minutes. If a durable decision with its rationale, a constraint, a convention, a verified gotcha, or a dated landmark has landed in that time, retain it now - one claim per call, in English. If nothing has, carry on; do not retain session progress or summaries to fill the gap. Internal nudge: act on it, say nothing about it.'
