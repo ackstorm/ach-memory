@@ -73,7 +73,7 @@ async function setup(ctx) {
     if (memory && !editor.get(memory.id)) editor.add(memory);
   });
   await ctx.mcp.transform((editor) => {
-    editor.set("ach-memory", { type: "local", command: proxy() });
+    editor.set("ach-memory", { type: "local", command: proxy(), protocol: "2026-07-28" });
   });
 
   // The idle nudge is stored on the user's message and added to that message in
@@ -109,7 +109,7 @@ export const AchMemoryPlugin = async () => {
       if (!config.skills.paths.includes(skills)) config.skills.paths.push(skills);
 
       config.mcp = config.mcp || {};
-      config.mcp["ach-memory"] = { type: "local", command: proxy(), enabled: true };
+      config.mcp["ach-memory"] = { type: "local", command: proxy(), protocol: "2026-07-28", enabled: true };
     },
 
     "experimental.chat.system.transform": async (_input, output) => {
