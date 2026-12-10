@@ -9,7 +9,7 @@
     {
       "name": "ach-memory",
       "description": "Recall and retain user and project context across sessions.",
-      "version": "0.13.20",
+      "version": "0.13.21",
       "author": {
         "name": "ackstorm"
       },
