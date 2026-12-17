@@ -68,7 +68,8 @@ else does not get written.
   entities/dates; `concise` reworded 13/34 claims. Banks are provisioned
   `verbatim` (`benchmarks/experiments/2026-09-14-extraction/`).
 - Observations are twins of world facts and were delivered twice (QA
-  F-02/F-12). Recall with `types=["world"]`. Consolidation is off since
+  F-02/F-12). Recall with `types=["world", "experience"]`: Hindsight files
+  some retained items as `experience`. Consolidation is off since
   0.12.0 (`enable_observations=false`): nothing reads observations any more.
 - Reranker bake-off (2026-09-11): base-size cross-encoders measured no better
   than MiniLM; upgrade is one Hindsight env var.

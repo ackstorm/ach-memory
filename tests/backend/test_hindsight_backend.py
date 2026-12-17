@@ -224,6 +224,17 @@ def test_recall_maps_hits_and_dedupes_by_memory_id(make_backend):
     ]
 
 
+def test_recall_searches_world_and_experience_facts_only(make_backend, recorder):
+    backend = make_backend({
+        ("POST", f"{_bank(BANK)}/memories/recall"): httpx.Response(200, json={"results": []}),
+    })
+
+    backend.recall(BANK, "q", tag_groups=(), limit=10)
+
+    body = json.loads(recorder.calls[("POST", f"{_bank(BANK)}/memories/recall")].content)
+    assert body["types"] == ["world", "experience"]
+
+
 def test_recall_skips_a_hit_with_no_memory_id(make_backend):
     backend = make_backend({
         ("POST", f"{_bank(BANK)}/memories/recall"): httpx.Response(
@@ -364,10 +375,9 @@ def test_get_returns_the_valid_unit(make_backend, recorder):
 
     assert view == MemoryView(memory_id="mem_1", text="t", state="valid", tags=("a",),
                                metadata={"k": "v"}, created_at="2026-01-01")
-    # _units() must exclude a document's derived observation twin, or get()/invalidate()/
-    # revalidate() could surface or curate synthesized text instead of the retained fact.
+    # Hindsight files a retained item as `world` or `experience`; a read by id must find either.
     request = recorder.calls[("GET", f"{_bank(BANK)}/memories/list")]
-    assert request.url.params["type"] == "world"
+    assert "type" not in request.url.params
 
 
 def test_get_falls_back_to_the_invalidated_unit(make_backend):

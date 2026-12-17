@@ -194,7 +194,7 @@ class HindsightBackend(Backend):
             return []
         translated = [_translate_tag_group(g) for g in tag_groups]
         body: dict[str, Any] = {
-            "query": query, "types": ["world"], "include": {"entities": None},
+            "query": query, "types": ["world", "experience"], "include": {"entities": None},
             "max_tokens": 32768,
         }
         if translated:
@@ -220,10 +220,9 @@ class HindsightBackend(Backend):
         return hits
 
     def _units(self, bank_id: str, memory_id: str, state: str | None = None) -> list[dict]:
-        # type="world" excludes a document's derived observation twin: returning or curating it
-        # would leak synthesized text through get()/list() or 400 out of curate().
-        filters = _present({"document_id": memory_id, "type": "world", "limit": 100,
-                             "state": state})
+        # No type filter: Hindsight files a retained item as `world` or `experience`, and its
+        # derived observations carry no document_id.
+        filters = _present({"document_id": memory_id, "limit": 100, "state": state})
         response = self._request("GET", f"{_bank(bank_id)}/memories/list", params=filters)
         return (response or {}).get("items") or []
 
