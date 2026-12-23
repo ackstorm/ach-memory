@@ -6,6 +6,7 @@ from memory import context, curation, retain
 from memory.auth.principal import Principal
 from memory.backend.fake import FakeBackend
 from memory.config import get_settings
+from memory.errors import Forbidden, InvalidRequest
 from memory.families import THRESHOLD
 from memory.models import Memory, Project
 
@@ -30,8 +31,8 @@ def _retain(db, principal, backend, title, *, scope="project", content=None, pin
     return retain.submit(db, principal, request, backend=backend).memory_id
 
 
-def _load(db, principal, backend, slug="acme"):
-    return context.load(db, principal, context.LoadContextRequest(project_slug=slug), backend=backend)
+def _load(db, principal, backend, slug="acme", scope="all"):
+    return context.load(db, principal, context.LoadContextRequest(scope=scope, project_slug=slug), backend=backend)
 
 
 def test_nothing_anywhere_loads_nothing(db, principal, backend):
@@ -68,6 +69,38 @@ def test_another_users_project_still_delivers_the_callers_own_memory(db, princip
     assert "- **Answer in English**: Always answer in English.\n" in text
     assert "Hers" not in text
     assert "belongs to another user" in text
+
+
+def test_project_scope_leaves_the_callers_own_memory_out(db, principal, backend):
+    _retain(db, principal, backend, "Answer in English", scope="user", pin=True)
+    _retain(db, principal, backend, "Project purpose", content="Acme ships widgets.", tags=["purpose"])
+    _retain(db, principal, backend, "Deploy with make deploy", pin=True)
+
+    loaded = _load(db, principal, backend, scope="project")
+
+    assert "Answer in English" not in loaded.text
+    assert "yours" not in loaded.text and "by you" not in loaded.text
+    assert "### Project purpose\nAcme ships widgets." in loaded.text
+    assert "- **Deploy with make deploy**" in loaded.text
+    assert loaded.text.endswith("2 project memories, 1 pinned.\n")
+
+
+def test_project_scope_of_a_project_nobody_retained_into(db, principal, backend):
+    _retain(db, principal, backend, "Answer in English", scope="user", pin=True)
+
+    text = _load(db, principal, backend, slug="nope", scope="project").text
+
+    assert "Answer in English" not in text
+    assert text.endswith("0 project memories, 0 pinned.\n")
+
+
+def test_project_scope_refuses_another_users_project_and_a_missing_slug(db, principal, backend):
+    _retain(db, Principal(user_id="usr_alice", subject="alice@acme.test"), backend, "Hers", pin=True)
+
+    with pytest.raises(Forbidden):
+        _load(db, principal, backend, scope="project")
+    with pytest.raises(InvalidRequest):
+        _load(db, principal, backend, slug=None, scope="project")
 
 
 def test_sections_come_in_order(db, principal, backend):

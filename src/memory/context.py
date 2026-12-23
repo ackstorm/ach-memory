@@ -6,6 +6,7 @@ Everything but the purpose and the pinned text comes from ACH's own record, not 
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
@@ -45,6 +46,7 @@ _RECENT_HEAD = (
 
 class LoadContextRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    scope: Literal["project", "all"] = "all"
     project_slug: str | None = None
 
 
@@ -63,22 +65,27 @@ _UNREADABLE = ("This project's memory belongs to another user and is not readabl
 def load(
     db: Session, principal: Principal, request: LoadContextRequest, *, backend: Backend
 ) -> LoadContextResponse:
-    """Creates nothing. The engine is read for the purpose and the pinned texts only."""
-    user_ref, _ = resolve_bank(db, principal, "user", None, create=False)
+    """Creates nothing. The engine is read for the purpose and the pinned texts only.
+    `scope="project"` never reads the caller's own memories, so it refuses another user's project."""
     project_ref = None
     missing = unreadable = False
-    if request.project_slug:
+    if request.project_slug or request.scope == "project":
         try:
             project_ref, _ = resolve_bank(db, principal, "project", request.project_slug, create=False)
         except ProjectNotFound:
             missing = True
         except Forbidden:  # another user's project: the caller's own memory is still theirs
+            if request.scope == "project":
+                raise
             unreadable = True
 
     def text_of(ref: LogicalBankRef):
         return lambda row: (view.text if (view := backend.get(ref.bank_id, row.memory_id)) else None)
 
-    user = Bank(catalog.valid(db, user_ref.owner_id), catalog.pin_cap("user"), text_of(user_ref))
+    user = None
+    if request.scope == "all":
+        user_ref, _ = resolve_bank(db, principal, "user", None, create=False)
+        user = Bank(catalog.valid(db, user_ref.owner_id), catalog.pin_cap("user"), text_of(user_ref))
     if missing:  # nothing retained into this project yet: same start as an empty one
         return render(user=user, project=Bank([], catalog.pin_cap("project"), lambda row: None))
     if unreadable:
@@ -99,15 +106,16 @@ class Bank:
     text_of: Callable[[Memory], str | None]
 
 
-def render(*, user: Bank, project: Bank | None = None, purpose: str | None = None,
+def render(*, user: Bank | None, project: Bank | None = None, purpose: str | None = None,
            budget: int | None = None) -> LoadContextResponse:
     """The session start. Kept under `budget` (default `context_budget_chars`): pinned text stops
     at each bank's cap, newest first, and index lines go from the bottom when the whole would not
-    fit. `purpose` is the purpose memory's text, None when there is none."""
+    fit. `purpose` is the purpose memory's text, None when there is none. `user` is None when only
+    the project was asked for."""
     budget = budget or get_settings().context_budget_chars
-    user_pins, user_shown, user_cut = _pinned(user, "Pinned by you")
+    user_pins, user_shown, user_cut = _pinned(user, "Pinned by you") if user else ("", 0, False)
     if project is None:
-        if not user.rows:
+        if not user or not user.rows:
             return LoadContextResponse(text="")
         totals = f"{len(user.rows)} memories of yours, {sum(r.pinned for r in user.rows)} pinned.\n"
         return LoadContextResponse(text=user_pins + totals, truncated=user_cut, shown=user_shown)
@@ -119,8 +127,9 @@ def render(*, user: Bank, project: Bank | None = None, purpose: str | None = Non
     totals = (
         f"{len(rows)} project memories"
         + (f" in {len({r.family or OTHER for r in rows})} families" if len(rows) >= THRESHOLD else "")
-        + f", {sum(r.pinned for r in rows)} pinned; {len(user.rows)} of yours, "
-        f"{sum(r.pinned for r in user.rows)} pinned.\n"
+        + f", {sum(r.pinned for r in rows)} pinned"
+        + (f"; {len(user.rows)} of yours, {sum(r.pinned for r in user.rows)} pinned" if user else "")
+        + ".\n"
     )
     room = budget - len(head) - len(totals) - 80
     index, cut = _index(rows, room)

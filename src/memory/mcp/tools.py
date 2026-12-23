@@ -438,14 +438,19 @@ def register(mcp: MCPServer) -> None:
         description=(
             "Load this session's standing context again: the project's purpose, your pinned "
             "memories and the project's in full, and an index of the project's memory by family. "
-            "Creates nothing."
+            "scope='project' leaves your own memories out and needs `project_slug`. Creates nothing."
         ),
         annotations=ToolAnnotations(read_only_hint=True),
     )
-    def load_context(ctx: Context, project_slug: str | None = None, session_id: str | None = None) -> ToolResult:
-        request = LoadContextRequest(project_slug=project_slug)
+    def load_context(
+        ctx: Context,
+        scope: Literal["project", "all"] = "all",
+        project_slug: str | None = None,
+        session_id: str | None = None,
+    ) -> ToolResult:
+        request = LoadContextRequest(scope=scope, project_slug=project_slug)
         return _read(ctx, "load_context", lambda p, db: do_load_context(db, p, request, backend=get_backend()),
-                     scope=None, project_slug=project_slug, session_id=session_id, results=lambda r: r.shown)
+                     scope=scope, project_slug=project_slug, session_id=session_id, results=lambda r: r.shown)
 
     @mcp.tool(
         description=(
