@@ -6,7 +6,7 @@ import httpx2
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from memory.mcp.server import create_app
+from memory.mcp.server import build_mcp, create_app
 
 _EXPECTED_TOOLS = sorted([
     "correct", "delete_memory", "forget", "get_memory", "get_operation", "history",
@@ -95,6 +95,12 @@ def test_tools_list_returns_exactly_the_advertised_set():
             assert sorted(t.name for t in listed.tools) == _EXPECTED_TOOLS
 
     asyncio.run(scenario())
+
+
+def test_retain_schema_declares_operation_id_as_a_uuid():
+    tools = asyncio.run(build_mcp().list_tools())
+    retain = next(t for t in tools if t.name == "retain")
+    assert retain.input_schema["properties"]["operation_id"]["format"] == "uuid"
 
 
 def test_host_outside_the_allowlist_is_rejected():
