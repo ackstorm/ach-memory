@@ -50,8 +50,9 @@ from memory.tags import Basis, MemoryType
 
 logger = logging.getLogger("memory.mcp")
 Scope = Literal["user", "project"]
-#: Declared in the schema only: the request model enforces it, so the refusal is `INVALID_REQUEST`.
+#: Declared in the schema only: the request model enforces them, so the refusal is `INVALID_REQUEST`.
 Title = Annotated[str, Field(json_schema_extra={"maxLength": 80})]
+OperationId = Annotated[str, Field(json_schema_extra={"format": "uuid"})]
 
 
 class ToolResult(BaseModel):
@@ -252,7 +253,7 @@ def register(mcp: MCPServer) -> None:
         content: str,
         memory_type: MemoryType,
         basis: Basis,
-        operation_id: str,
+        operation_id: OperationId,
         ctx: Context,
         family: str | None = None,
         pin: bool = False,
