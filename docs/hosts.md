@@ -180,14 +180,16 @@ declared manifest path.
 ## What the hooks do
 
 - `session-start.sh` — prints the activation policy, then loads bounded standing
-  context for the resolved project/user scope.
+  context for the resolved project/user scope. When the load fails it says so once
+  and silences `idle-nudge.sh` in that folder until a later session start loads.
 - `subagent-start.sh` — announces the ach-memory skill to a spawned subagent;
   makes no network call.
 - `pre-compact.sh` — nudges the agent to retain durable claims before context is
   compacted.
 - `idle-nudge.sh <session-id>` — the retain nudge, for the host's "user submitted
-  a prompt" event: prints its text only when nothing has been retained for this
-  checkout in `ACH_MEMORY_IDLE_INTERVAL`, then not again for that long in the
+  a prompt" event: prints its text only when the session is older than
+  `ACH_MEMORY_IDLE_INTERVAL` and nothing has been retained for this checkout in
+  that long, then not again for that long in the
   same session. The stdio proxy stamps every successful `retain` under the same
   key, so an agent that saves on its own never sees it. Free: it rides into the
   turn the user just started.

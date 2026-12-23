@@ -20,9 +20,12 @@ import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
-function hook(script, ...args) {
+// `directory` is the session's folder: one OpenCode server holds sessions of many,
+// and the scripts find the project and their clocks by the folder they run in.
+function hook(directory, script, ...args) {
   try {
     return execFileSync(path.join(root, "hooks", "scripts", script), args, {
+      cwd: directory,
       encoding: "utf8",
       timeout: 10000,
       stdio: ["ignore", "pipe", "ignore"],
@@ -61,11 +64,18 @@ function skill() {
 
 const NUDGE = "ach-memory.nudge";
 
+// OpenCode joins the text parts of a user message with no separator on some
+// provider routes, so what is added to one brings its own.
+function reminder(nudge) {
+  return `\n\n<system-reminder>\n${nudge}\n</system-reminder>`;
+}
+
 async function setup(ctx) {
   // OpenCode 1.19 calls `setup` too, with a context that has no `mcp` or
   // `session` domain; `server` covers that release.
   if (!ctx.mcp || !ctx.session) return;
-  const context = hook("session-start.sh");
+  const { directory } = ctx.location;
+  const context = hook(directory, "session-start.sh");
   const memory = skill();
   const text = (value) => ({ type: "text", text: value });
 
@@ -81,26 +91,26 @@ async function setup(ctx) {
   // transcript, stable for the provider's prompt cache. idle-nudge.sh prints
   // nothing unless nothing was retained for this checkout in the last 30 minutes.
   await ctx.session.hook("prompt", (event) => {
-    const nudge = hook("idle-nudge.sh", event.sessionID);
+    const nudge = hook(directory, "idle-nudge.sh", event.sessionID);
     if (nudge) event.metadata = { ...event.metadata, [NUDGE]: nudge };
   });
   await ctx.session.hook("context", (event) => {
     if (context) event.system.push(text(context));
     event.messages.forEach((message, index) => {
       const nudge = message.role === "user" && message.metadata?.[NUDGE];
-      if (nudge) event.messages[index] = { ...message, content: [...message.content, text(nudge)] };
+      if (nudge) event.messages[index] = { ...message, content: [...message.content, text(reminder(nudge))] };
     });
   });
   // The compaction request is built from the session in front of the agent, so
   // the retain nudge reaches it while it can still act on it.
   await ctx.session.hook("compaction", (event) => {
-    const nudge = hook("pre-compact.sh");
+    const nudge = hook(directory, "pre-compact.sh");
     if (nudge) event.system.push(text(nudge));
   });
 }
 
-export const AchMemoryPlugin = async () => {
-  const context = hook("session-start.sh");
+export const AchMemoryPlugin = async ({ directory }) => {
+  const context = hook(directory, "session-start.sh");
   return {
     config: async (config) => {
       config.skills = config.skills || {};
@@ -121,7 +131,7 @@ export const AchMemoryPlugin = async () => {
     // `output.context` is carried into the compaction prompt, so the retain
     // nudge reaches the agent while it still has the session in front of it.
     "experimental.session.compacting": async (_input, output) => {
-      const nudge = hook("pre-compact.sh");
+      const nudge = hook(directory, "pre-compact.sh");
       if (nudge && Array.isArray(output?.context)) output.context.push(nudge);
     },
 
@@ -133,14 +143,14 @@ export const AchMemoryPlugin = async () => {
     // logs nothing, and the turn never runs. It hit the first prompt of a
     // session -- the only one the idle clock lets the nudge through.
     "chat.message": async (input, output) => {
-      const nudge = input?.sessionID && hook("idle-nudge.sh", input.sessionID);
+      const nudge = input?.sessionID && hook(directory, "idle-nudge.sh", input.sessionID);
       if (!nudge || !Array.isArray(output?.parts) || !output?.message) return;
       output.parts.push({
         id: `prt_${crypto.randomUUID().replaceAll("-", "")}`,
         sessionID: output.message.sessionID,
         messageID: output.message.id,
         type: "text",
-        text: nudge,
+        text: reminder(nudge),
         synthetic: true,
       });
     },
