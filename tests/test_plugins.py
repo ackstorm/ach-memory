@@ -93,9 +93,9 @@ def test_both_hosts_get_the_same_events():
     assert load("hooks/hooks.json")["hooks"].keys() == load("hooks/codex-hooks.json")["hooks"].keys()
 
 
-def run_hook(script: str, payload: str, tmp_path: Path, **env: str) -> str:
+def run_hook(script: str, payload: str, tmp_path: Path, uvx: str = "exit 1", **env: str) -> str:
     # A failing `uvx` shadow makes the script print its own fallback text, deterministically.
-    (tmp_path / "uvx").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "uvx").write_text(f"#!/bin/sh\n{uvx}\n")
     (tmp_path / "uvx").chmod(0o755)
     full_env = {**os.environ, "XDG_CACHE_HOME": str(tmp_path), "PATH": f"{tmp_path}:{os.environ['PATH']}", **env}
     return subprocess.run(
@@ -133,15 +133,27 @@ def test_a_session_first_prompt_gets_one_recall_instruction(tmp_path):
     assert prompt("{}") == ""  # no session id: no way to tell the first prompt
 
 
-def test_the_first_prompt_does_not_hold_back_the_idle_nudge(tmp_path):
+def test_the_idle_clock_counts_from_the_start_of_the_session(tmp_path):
     def prompt(payload: str) -> str:
         return run_hook("idle-nudge.sh", payload, tmp_path, ACH_MEMORY_IDLE_INTERVAL="600")
 
-    stamp = tmp_path / "ach-memory" / ("retain-" + str(tmp_path).replace("/", "_"))
-    stamp.parent.mkdir(parents=True, exist_ok=True)
-    stamp.write_text("0")  # nothing retained for ages
+    cache = tmp_path / "ach-memory"
+    cache.mkdir()
+    (cache / ("retain-" + str(tmp_path).replace("/", "_"))).write_text("0")  # nothing retained for ages
     assert "recall" in prompt('{"session_id": "s1"}')
+    assert prompt('{"session_id": "s1"}') == ""
+    (cache / "idle-s1").write_text("0")  # the session started ages ago
     assert "for over 30 minutes" in prompt('{"session_id": "s1"}')
+
+
+def test_no_nudge_in_a_folder_whose_session_start_did_not_load(tmp_path):
+    def prompt(session: str) -> str:
+        return run_hook("idle-nudge.sh", json.dumps({"session_id": session}), tmp_path)
+
+    run_hook("session-start.sh", "", tmp_path)  # uvx fails
+    assert prompt("s1") == prompt("s1") == ""
+    run_hook("session-start.sh", "", tmp_path, uvx="echo '### Project purpose'")
+    assert "recall" in prompt("s2")
 
 
 def test_idle_nudge_fires_only_when_nothing_was_retained_and_once_per_window(tmp_path):
@@ -156,6 +168,7 @@ def test_idle_nudge_fires_only_when_nothing_was_retained_and_once_per_window(tmp
     assert stamp.exists()
     assert idle('{"session_id": "s1"}') == ""  # just retained, as far as the clock knows
     stamp.write_text("0")  # nothing retained for ages
+    (cache / "idle-s1").write_text("0")  # in a session that started ages ago
     assert "for over 30 minutes" in idle('{"session_id": "s1"}')
     assert idle('{"session_id": "s1"}') == ""  # marked as sent for this session
     stamp.write_text(str(10**10))  # a retain just happened
@@ -175,7 +188,7 @@ def test_opencode_nudge_part_carries_the_ids_opencode_validates(tmp_path):
     if node is None:
         pytest.skip("node is not installed")
 
-    (tmp_path / "uvx").write_text("#!/bin/sh\nexit 1\n")  # deterministic fallback nudge text
+    (tmp_path / "uvx").write_text("#!/bin/sh\nexit 0\n")
     (tmp_path / "uvx").chmod(0o755)
     stamp = tmp_path / "ach-memory" / ("retain-" + str(tmp_path).replace("/", "_"))
     stamp.parent.mkdir(parents=True, exist_ok=True)
@@ -184,7 +197,7 @@ def test_opencode_nudge_part_carries_the_ids_opencode_validates(tmp_path):
     script = tmp_path / "run.mjs"
     script.write_text(
         f'import {{ AchMemoryPlugin }} from "{ROOT / "opencode.js"}";\n'
-        "const plugin = await AchMemoryPlugin();\n"
+        "const plugin = await AchMemoryPlugin({ directory: process.cwd() });\n"
         'const output = { message: { id: "msg_1", sessionID: "ses_1" }, parts: [] };\n'
         'await plugin["chat.message"]({ sessionID: "ses_1" }, output);\n'
         "console.log(JSON.stringify(output.parts));\n"
@@ -200,7 +213,8 @@ def test_opencode_nudge_part_carries_the_ids_opencode_validates(tmp_path):
     )
 
     (part,) = json.loads(result.stdout)
-    assert part["text"].startswith("Before starting, run one ach-memory recall")
+    assert part["text"].startswith("\n\n<system-reminder>\nBefore starting, run one ach-memory recall")
+    assert part["text"].endswith("\n</system-reminder>")
     assert part["sessionID"] == "ses_1"
     assert part["messageID"] == "msg_1"
     assert part["id"]
@@ -212,7 +226,7 @@ def run_opencode_plugin(tmp_path, body: str) -> dict:
     if node is None:
         pytest.skip("node is not installed")
 
-    (tmp_path / "uvx").write_text("#!/bin/sh\nexit 1\n")  # deterministic fallback texts
+    (tmp_path / "uvx").write_text('#!/bin/sh\necho "context of $PWD"\n')
     (tmp_path / "uvx").chmod(0o755)
     stamp = tmp_path / "ach-memory" / ("retain-" + str(tmp_path).replace("/", "_"))
     stamp.parent.mkdir(parents=True, exist_ok=True)
@@ -285,6 +299,7 @@ def test_opencode_2_setup_wires_skill_proxy_context_and_nudges(tmp_path):
         """
 const skills = [], servers = {}, hooks = {};
 await plugin.setup({
+  location: { directory: process.cwd() },
   skill: { transform: async (edit) => edit({ get: (id) => skills.find((s) => s.id === id), add: (s) => skills.push(s) }) },
   mcp: { transform: async (edit) => edit({ set: (name, config) => { servers[name] = config; } }) },
   session: { hook: async (name, callback) => { hooks[name] = callback; } },
@@ -318,7 +333,8 @@ console.log(JSON.stringify({ id: plugin.id, skills, servers, request, compaction
     assert system["text"].startswith((ROOT / "hooks" / "activation.txt").read_text()[:40])
     first, second = out["request"]["messages"]
     assert first["content"][0]["text"] == "hi"
-    assert first["content"][1]["text"].startswith("Before starting, run one ach-memory recall")
+    assert first["content"][1]["text"].startswith("\n\n<system-reminder>\nBefore starting, run one ach-memory recall")
+    assert first["content"][1]["text"].endswith("\n</system-reminder>")
     assert second["content"] == [{"type": "text", "text": "again"}]
     (nudge,) = out["compaction"]["system"]
     assert nudge["text"].startswith("Before context is compacted")
@@ -331,7 +347,7 @@ def test_opencode_1_gets_the_v1_plugin_and_no_setup(tmp_path):
         """
 let touched = false;
 await plugin.setup({ skill: { transform: async () => { touched = true; } } });
-const v1 = await plugin.server();
+const v1 = await plugin.server({ directory: process.cwd() });
 console.log(JSON.stringify({ touched, hooks: Object.keys(v1).sort() }));
 """,
     )
@@ -340,6 +356,27 @@ console.log(JSON.stringify({ touched, hooks: Object.keys(v1).sort() }));
     assert out["hooks"] == [
         "chat.message", "config", "experimental.chat.system.transform", "experimental.session.compacting",
     ]
+
+
+def test_opencode_runs_the_hooks_in_the_session_folder(tmp_path):
+    """One OpenCode server holds sessions of many folders; its own is where it was started."""
+    session = tmp_path / "session"
+    session.mkdir()
+    out = run_opencode_plugin(
+        tmp_path,
+        """
+const directory = `${process.cwd()}/session`, hooks = {}, transform = async () => {};
+await plugin.setup({ location: { directory }, skill: { transform }, mcp: { transform },
+  session: { hook: async (name, callback) => { hooks[name] = callback; } } });
+await hooks.prompt({ sessionID: "ses_2" });
+const v2 = { system: [], messages: [] }, v1 = { system: [] };
+await hooks.context(v2);
+await (await plugin.server({ directory }))["experimental.chat.system.transform"]({}, v1);
+console.log(JSON.stringify([v2.system[0].text, v1.system[0]]));
+""",
+    )
+    assert all(text.endswith(f"context of {session}") for text in out)
+    assert (tmp_path / "ach-memory" / ("retain-" + str(session).replace("/", "_"))).exists()
 
 
 def test_subagent_activation_is_the_session_activation():
