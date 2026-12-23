@@ -1,6 +1,6 @@
 {
   "name": "ach-memory",
-  "version": "0.13.24",
+  "version": "0.13.25",
   "description": "Durable memory for Claude through the ach-memory service.",
   "author": {
     "name": "ackstorm"
