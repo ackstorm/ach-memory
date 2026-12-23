@@ -187,7 +187,7 @@ session-start (standing context; Claude Code and Codex run it again after a comp
 | `list_memories` | list | titles and ids, newest first; `family`, `memory_types`, `pinned`, `state`; `full=true` adds the text |
 | `get_memory` | get | fetch one memory by id |
 | `history` | history | journal entries for one memory |
-| `load_context` | context load | deliver bounded standing context again |
+| `load_context` | context load | deliver bounded standing context again; `scope="project"` leaves the caller's own memories out |
 | `pin` | pin | pin or unpin one memory |
 | `list_families` | families | a project's family list with counts |
 | `set_families` | families | replace a project's family list; for people, through `ach-memory families set` |

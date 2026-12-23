@@ -182,7 +182,7 @@ _ROUTED_BY_SLUG = frozenset({
     "retain", "recall", "reflect", "list_memories", "load_context", "list_families", "set_families",
     "list_access", "share_project", "unshare_project",
 })
-# Project tools without a `scope`: the slug is filled whenever the caller left it out.
+# Tools that take the project without naming a `scope`: the slug is filled whenever the caller left it out.
 _UNSCOPED = frozenset({
     "load_context", "list_families", "set_families", "list_access", "share_project", "unshare_project",
 })
@@ -194,7 +194,7 @@ def fill_arguments(
 ) -> dict:
     """Inject the resolved project where the caller left it out, and where the caller spelled
     this repository by hand, which would otherwise split it into a second project. Any other
-    slug addresses another repository and stands. `load_context` and the family tools carry no
+    slug addresses another repository and stands. `load_context` and the family tools need no
     `scope`, so they are filled unconditionally; recall's `scope="all"` needs the slug for the project half of
     its search; a call by `memory_id` without `scope` needs it in case the server infers
     project scope."""
