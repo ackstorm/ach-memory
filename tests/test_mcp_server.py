@@ -103,6 +103,17 @@ def test_retain_schema_declares_operation_id_as_a_uuid():
     assert retain.input_schema["properties"]["operation_id"]["format"] == "uuid"
 
 
+def test_every_tool_says_whether_it_reads_adds_or_destroys():
+    hints = {t.name: t.annotations for t in asyncio.run(build_mcp().list_tools())}
+    writes = {name: h.destructive_hint for name, h in hints.items() if not h.read_only_hint}
+    assert {name for name, destructive in writes.items() if destructive} == {
+        "forget", "correct", "delete_memory", "set_families", "rename_project", "unshare_project",
+    }
+    assert {name for name, destructive in writes.items() if destructive is False} == {
+        "retain", "restore", "pin", "share_project",
+    }
+
+
 def test_host_outside_the_allowlist_is_rejected():
     async def scenario():
         app = create_app()
