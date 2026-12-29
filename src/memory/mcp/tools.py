@@ -178,7 +178,7 @@ def list_readable_projects(db: Session, principal: Principal) -> ProjectsRespons
 
 # forget/restore/delete_memory share one request shape and one call pattern;
 # only the service function, description and annotations differ.
-_CURATION: tuple[tuple[str, Callable, str, ToolAnnotations | None], ...] = (
+_CURATION: tuple[tuple[str, Callable, str, ToolAnnotations], ...] = (
     (
         "forget",
         do_forget,
@@ -186,13 +186,13 @@ _CURATION: tuple[tuple[str, Callable, str, ToolAnnotations | None], ...] = (
             "Retire a memory that is wrong or obsolete. Soft-remove and reversible: "
             "`restore` brings it back. `reason` is recorded in the journal."
         ),
-        None,
+        ToolAnnotations(read_only_hint=False, destructive_hint=True),
     ),
     (
         "restore",
         do_restore,
         "Undo a forget: bring a retired memory back to the active set.",
-        None,
+        ToolAnnotations(read_only_hint=False, destructive_hint=False),
     ),
     (
         "delete_memory",
@@ -201,7 +201,7 @@ _CURATION: tuple[tuple[str, Callable, str, ToolAnnotations | None], ...] = (
             "Erase a memory for good, including anything derived from it. "
             "Irreversible -- unlike forget, nothing restores it."
         ),
-        ToolAnnotations(destructive_hint=True),
+        ToolAnnotations(read_only_hint=False, destructive_hint=True),
     ),
 )
 
@@ -246,6 +246,7 @@ def register(mcp: MCPServer) -> None:
             "replaced by the new one, or covers the same subject with less detail, keep one (the "
             "ach-memory skill says how) without asking the user."
         ),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
     )
     def retain(
         scope: Scope,
@@ -347,6 +348,7 @@ def register(mcp: MCPServer) -> None:
             "kept in history. `reason` is recorded in the journal. Pass `title` too when the "
             "old one no longer fits the new text: session start lists memories by title."
         ),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
     )
     def correct(
         memory_id: str,
@@ -458,6 +460,7 @@ def register(mcp: MCPServer) -> None:
             "`pinned=false`. Pin only what every session needs before doing anything. A pin past "
             "the bank's cap is refused with the list of what is pinned: unpin or shorten one."
         ),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
     )
     def pin(
         memory_id: str,
@@ -500,6 +503,7 @@ def register(mcp: MCPServer) -> None:
             "family that leaves the list go to 'other'. Owner or operator only. For people "
             "through the CLI (`ach-memory families set`): do not call it unless asked to."
         ),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
     )
     def set_families(
         project_slug: str,
@@ -550,6 +554,7 @@ def register(mcp: MCPServer) -> None:
             "so nothing breaks mid-flight and renaming back undoes it. Only the "
             "project's owner (or an operator) may call it."
         ),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
     )
     def rename_project(
         project_slug: str,
@@ -597,6 +602,7 @@ def register(mcp: MCPServer) -> None:
             "write, share, unshare and rename, and can remove you. Personal memory is never "
             "shared. Returns who has access now. Never call it on your own initiative."
         ),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
     )
     def share_project(
         project_slug: str,
@@ -613,6 +619,7 @@ def register(mcp: MCPServer) -> None:
             "Stop sharing this project's memory with users or groups when the user asks to; "
             "the last one cannot be removed. Returns who has access now."
         ),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
     )
     def unshare_project(
         project_slug: str,
